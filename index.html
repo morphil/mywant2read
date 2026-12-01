@@ -57,6 +57,9 @@
     const Globe = (p) => <LucideIcon name="Globe" {...p} />;
     const Layers = (p) => <LucideIcon name="Layers" {...p} />;
     const Info = (p) => <LucideIcon name="Info" {...p} />;
+    const Copy = (p) => <LucideIcon name="Copy" {...p} />;
+    const Share2 = (p) => <LucideIcon name="Share2" {...p} />;
+    const Check = (p) => <LucideIcon name="Check" {...p} />;
 
     // ============================================================================
     // CONSTANTS & CONFIGURATION
@@ -660,6 +663,8 @@
       const [shelfStatusFilter, setShelfStatusFilter] = useState('all');
       const [shelfSearch, setShelfSearch] = useState('');
       const [expandedNotesId, setExpandedNotesId] = useState(null);
+      const [shareModalText, setShareModalText] = useState(null);
+      const [copiedList, setCopiedList] = useState(false);
       const fileInputRef = useRef(null);
 
       const showToast = useCallback((message, type = 'success') => {
@@ -951,6 +956,94 @@
           showToast(`Exported ${savedBooks.length} books as JSON`);
         } catch (err) {
           showToast(`Export failed: ${err.message}`, 'error');
+        }
+      };
+
+      const buildFormattedReadingListText = useCallback(() => {
+        const listToFormat = filteredShelfBooks.length > 0 ? filteredShelfBooks : savedBooks;
+        if (listToFormat.length === 0) return '';
+
+        const sections = [
+          { id: 'reading', header: '📖 *קורא/ת כעת (Currently Reading)*' },
+          { id: 'want', header: '🔖 *רוצה לקרוא (Want to Read)*' },
+          { id: 'finished', header: '✅ *סיימתי לקרוא (Finished)*' }
+        ];
+
+        const lines = [
+          `📚 *רשימת הקריאה שלי* (${listToFormat.length} ספרים)`,
+          ''
+        ];
+
+        sections.forEach((sec) => {
+          const items = listToFormat.filter((b) => (b.status || 'want') === sec.id);
+          if (items.length === 0) return;
+          lines.push(sec.header);
+          items.forEach((book, idx) => {
+            const titlePart = book.titleEn ? `${book.title} (${book.titleEn})` : book.title;
+            const authorsPrimary = (book.authors || []).filter(Boolean).join(', ');
+            const authorsEn = (book.authorsEn || []).filter(Boolean).join(', ');
+            const authorPart = authorsPrimary
+              ? authorsEn
+                ? `${authorsPrimary} / ${authorsEn}`
+                : authorsPrimary
+              : '';
+            const yearPart = book.year ? ` [${book.year}]` : '';
+            const starsPart = book.rating > 0 ? ` ${'★'.repeat(book.rating)}` : '';
+
+            lines.push(`${idx + 1}. *${titlePart}*${authorPart ? ` — ${authorPart}` : ''}${yearPart}${starsPart}`);
+            if (book.notes && book.notes.trim()) {
+              lines.push(`   📝 ${book.notes.trim()}`);
+            }
+          });
+          lines.push('');
+        });
+
+        return lines.join('\n').trim();
+      }, [filteredShelfBooks, savedBooks]);
+
+      const copyTextToClipboard = (text) => {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch {
+          ok = false;
+        }
+        document.body.removeChild(textarea);
+        return ok;
+      };
+
+      const handleOpenFormattedShare = () => {
+        const formatted = buildFormattedReadingListText();
+        if (!formatted) return;
+        const didCopy = copyTextToClipboard(formatted);
+        setCopiedList(didCopy);
+        setShareModalText(formatted);
+        if (didCopy) {
+          showToast('Formatted list copied — ready to paste into Notes or WhatsApp!');
+        }
+      };
+
+      const handleDownloadTxt = (text) => {
+        try {
+          const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `reading-list-${new Date().toISOString().slice(0, 10)}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Downloaded .txt note file');
+        } catch (err) {
+          showToast(`Download failed: ${err.message}`, 'error');
         }
       };
 
@@ -1678,7 +1771,19 @@
 
                       <button
                         type="button"
+                        onClick={handleOpenFormattedShare}
+                        disabled={savedBooks.length === 0}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#C85A32] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#b24d28] disabled:opacity-40 transition cursor-pointer"
+                        title="Copy formatted list for Notes or WhatsApp"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Share / Notes List</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={handleExportJSON}
+
                         disabled={savedBooks.length === 0}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#1E242B] hover:border-stone-400 disabled:opacity-40 transition"
                         title="Export reading list to JSON file"
@@ -2057,6 +2162,94 @@
                       </>
                     )}
                   </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {shareModalText !== null && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E242B]/50 backdrop-blur-sm p-4"
+              onClick={() => setShareModalText(null)}
+            >
+              <div
+                className="relative w-full max-w-xl rounded-2xl border border-[#E6E0D6] bg-[#FAF8F5] p-5 sm:p-6 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-4 border-b border-[#E6E0D6] pb-3.5">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-[#1E242B]">
+                      Export for Notes &amp; WhatsApp
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Formatted with WhatsApp bold markers &amp; clean numbering so you can paste directly into Apple Notes, Google Keep, or any chat.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShareModalText(null)}
+                    className="rounded-xl border border-[#E6E0D6] bg-white p-2 text-stone-500 hover:text-[#1E242B]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-4">
+                  <textarea
+                    dir="auto"
+                    rows={11}
+                    value={shareModalText}
+                    onChange={(e) => {
+                      setShareModalText(e.target.value);
+                      setCopiedList(false);
+                    }}
+                    className="w-full rounded-xl border border-[#E6E0D6] bg-white p-3.5 text-xs sm:text-sm leading-relaxed text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+                  />
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#E6E0D6]">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadTxt(shareModalText)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-3.5 py-2 text-xs font-semibold text-[#1E242B] hover:border-stone-400 transition"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Download .txt</span>
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ok = copyTextToClipboard(shareModalText);
+                        setCopiedList(ok);
+                        if (ok) showToast('Copied to clipboard!');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-4 py-2 text-xs font-semibold text-[#1E242B] hover:border-[#C85A32] hover:text-[#C85A32] transition cursor-pointer"
+                    >
+                      {copiedList ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          <span className="text-emerald-700">Copied ✓</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy Text</span>
+                        </>
+                      )}
+                    </button>
+
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(shareModalText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 transition"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      <span>Send on WhatsApp</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
