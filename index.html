@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hebrew &amp; Translated Books — Catalog &amp; Reading Shelf</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM (UMD Production) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel Standalone for in-browser JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Lucide Vanilla Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-[#FAF8F5] text-[#1E242B]">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useMemo, useRef } = React;
+
+    // Lightweight React wrapper for Lucide icons so zero bundler is required
+    function LucideIcon({ name, className = 'h-4 w-4' }) {
+      const spanRef = useRef(null);
+      useEffect(() => {
+        if (spanRef.current && window.lucide && window.lucide.icons[name]) {
+          const iconDef = window.lucide.icons[name];
+          const svgEl = window.lucide.createElement(iconDef);
+          svgEl.setAttribute('class', className);
+          spanRef.current.innerHTML = '';
+          spanRef.current.appendChild(svgEl);
+        }
+      }, [name, className]);
+      return <span ref={spanRef} className="inline-flex items-center justify-center shrink-0" aria-hidden="true" />;
+    }
+
+    const Search = (p) => <LucideIcon name="Search" {...p} />;
+    const BookOpen = (p) => <LucideIcon name="BookOpen" {...p} />;
+    const Bookmark = (p) => <LucideIcon name="Bookmark" {...p} />;
+    const BookmarkCheck = (p) => <LucideIcon name="BookmarkCheck" {...p} />;
+    const Settings = (p) => <LucideIcon name="Settings" {...p} />;
+    const ExternalLink = (p) => <LucideIcon name="ExternalLink" {...p} />;
+    const Trash2 = (p) => <LucideIcon name="Trash2" {...p} />;
+    const Star = (p) => <LucideIcon name="Star" {...p} />;
+    const Download = (p) => <LucideIcon name="Download" {...p} />;
+    const Upload = (p) => <LucideIcon name="Upload" {...p} />;
+    const Database = (p) => <LucideIcon name="Database" {...p} />;
+    const AlertCircle = (p) => <LucideIcon name="AlertCircle" {...p} />;
+    const CheckCircle2 = (p) => <LucideIcon name="CheckCircle2" {...p} />;
+    const ChevronLeft = (p) => <LucideIcon name="ChevronLeft" {...p} />;
+    const ChevronRight = (p) => <LucideIcon name="ChevronRight" {...p} />;
+    const X = (p) => <LucideIcon name="X" {...p} />;
+    const Filter = (p) => <LucideIcon name="Filter" {...p} />;
+    const RefreshCw = (p) => <LucideIcon name="RefreshCw" {...p} />;
+    const FileText = (p) => <LucideIcon name="FileText" {...p} />;
+    const Globe = (p) => <LucideIcon name="Globe" {...p} />;
+    const Layers = (p) => <LucideIcon name="Layers" {...p} />;
+    const Info = (p) => <LucideIcon name="Info" {...p} />;
+
+    // ============================================================================
+    // CONSTANTS & CONFIGURATION
+    // ============================================================================
+    const GOOGLE_BOOKS_ENDPOINT = 'https://www.googleapis.com/books/v1/volumes';
+    const OPEN_LIBRARY_ENDPOINT = 'https://openlibrary.org/search.json';
+    const LOCALSTORAGE_API_KEY = 'hebrew_catalog_google_api_key';
+
+    const DB_NAME = 'NLIReadingListDB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'books';
+
+    const READING_STATUSES = [
+      { id: 'want', label: 'Want to Read', hebrew: 'רוצה לקרוא', badgeClass: 'bg-amber-100 text-amber-900 border-amber-200' },
+      { id: 'reading', label: 'Currently Reading', hebrew: 'קורא/ת כעת', badgeClass: 'bg-sky-100 text-sky-900 border-sky-200' },
+      { id: 'finished', label: 'Finished', hebrew: 'סיימתי לקרוא', badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-200' }
+    ];
+
+    const SAMPLE_NLI_RECORDS = [
+      {
+        id: 'GB_A_TALE_OF_LOVE_AND_DARKNESS',
+        systemNumber: '9650710728',
+        title: 'סיפור על אהבה וחושך',
+        titleEn: 'A Tale of Love and Darkness',
+        subtitle: 'רומן אוטוביוגרפי',
+        authors: ['עמוס עוז'],
+        authorsEn: ['Amos Oz'],
+        year: '2002',
+        publisher: 'כתר הוצאה לאור',
+        isbn: '9650710728',
+        language: 'heb',
+        subjects: ['ספרות עברית מודרנית', 'ירושלים', 'ביוגרפיה'],
+        nliUrl: 'https://books.google.co.il/books?q=isbn:9650710728',
+        source: 'Curated Hebrew Archive'
+      },
+      {
+        id: 'GB_NORWEGIAN_WOOD_HEB',
+        systemNumber: '9650708944',
+        title: 'יער נורווגי',
+        titleEn: 'Norwegian Wood',
+        subtitle: 'תרגום מיפנית: דורון ב. כהן',
+        authors: ['הרוקי מורקמי'],
+        authorsEn: ['Haruki Murakami'],
+        year: '2000',
+        publisher: 'כתר הוצאה לאור',
+        isbn: '9650708944',
+        language: 'heb',
+        subjects: ['ספרות מתורגמת לעברית', 'סיפורת יפנית'],
+        nliUrl: 'https://books.google.co.il/books?q=isbn:9650708944',
+        source: 'Curated Hebrew Archive'
+      },
+      {
+        id: 'GB_MY_BRILLIANT_FRIEND_HEB',
+        systemNumber: '9789651325649',
+        title: 'החברה הגאונה',
+        titleEn: 'My Brilliant Friend',
+        subtitle: 'תרגום מאיטלקית: אלון אלטרס',
+        authors: ['אלנה פרנטה'],
+        authorsEn: ['Elena Ferrante'],
+        year: '2015',
+        publisher: 'הספריה החדשה / הקיבוץ המאוחד',
+        isbn: '9789651325649',
+        language: 'heb',
+        subjects: ['ספרות מתורגמת לעברית', 'סיפורת איטלקית'],
+        nliUrl: 'https://books.google.co.il/books?q=isbn:9789651325649',
+        source: 'Curated Hebrew Archive'
+      },
+      {
+        id: 'GB_TO_THE_END_OF_THE_LAND',
+        systemNumber: '9789651319952',
+        title: 'אשה בורחת מבשורה',
+        titleEn: 'To the End of the Land',
+        subtitle: 'רומן',
+        authors: ['דויד גרוסמן'],
+        authorsEn: ['David Grossman'],
+        year: '2008',
+        publisher: 'הספריה החדשה / הקיבוץ המאוחד',
+        isbn: '9789651319952',
+        language: 'heb',
+        subjects: ['סיפורת ישראלית', 'אמהות ובנים'],
+        nliUrl: 'https://books.google.co.il/books?q=isbn:9789651319952',
+        source: 'Curated Hebrew Archive'
+      },
+      {
+        id: 'GB_ONE_HUNDRED_YEARS_HEB',
+        systemNumber: '9651301562',
+        title: 'מאה שנים של בדידות',
+        titleEn: 'One Hundred Years of Solitude',
+        subtitle: 'תרגום מספרדית: ישעיהו אוסטרידן',
+        authors: ['גבריאל גרסיה מארקס'],
+        authorsEn: ['Gabriel García Márquez'],
+        year: '1972',
+        publisher: 'עם עובד',
+        isbn: '9651301562',
+        language: 'heb',
+        subjects: ['ספרות מתורגמת לעברית', 'ריאליזם מאגי'],
+        nliUrl: 'https://books.google.co.il/books?q=isbn:9651301562',
+        source: 'Curated Hebrew Archive'
+      },
+      {
+        id: 'GB_FLY_ALREADY_HEB',
+        systemNumber: '9789655667493',
+        title: 'תקלה בקצה הגלקסיה',
+        titleEn: 'Fly Already',
+        subtitle: 'סיפורים קצרים',
+        authors: ['אתגר קרת'],
+        authorsEn: ['Etgar Keret'],
+        year: '2018',
+        publisher: 'כנרת, זמורה-ביתן, דביר',
+        isbn: '9789655667493',
+        language: 'heb',
+        subjects: ['סיפורים קצרים עבריים', 'הומור וסאטירה'],
+        nliUrl: 'https://books.google.co.il/books?q=isbn:9789655667493',
+        source: 'Curated Hebrew Archive'
+      }
+    ];
+
+    // ============================================================================
+    // INDEXEDDB (WEBDB) STORAGE LAYER
+    // ============================================================================
+    class ReadingListDB {
+      constructor() {
+        this.db = null;
+      }
+
+      async open() {
+        if (this.db) return this.db;
+        return new Promise((resolve, reject) => {
+          if (typeof window === 'undefined' || !window.indexedDB) {
+            reject(new Error('IndexedDB is not supported in this browser.'));
+            return;
+          }
+          const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+
+          request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+              store.createIndex('status', 'status', { unique: false });
+              store.createIndex('addedAt', 'addedAt', { unique: false });
+            }
+          };
+
+          request.onsuccess = (event) => {
+            this.db = event.target.result;
+            resolve(this.db);
+          };
+
+          request.onerror = (event) => {
+            reject(event.target.error || new Error('Failed to open IndexedDB'));
+          };
+        });
+      }
+
+      async getAllBooks() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const request = store.getAll();
+          request.onsuccess = () => {
+            const items = request.result || [];
+            items.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+            resolve(items);
+          };
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      async putBook(bookRecord) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          const request = store.put(bookRecord);
+          request.onsuccess = () => resolve(bookRecord);
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      async deleteBook(id) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          const request = store.delete(id);
+          request.onsuccess = () => resolve(true);
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      async bulkImport(booksArray) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          let count = 0;
+          for (const item of booksArray) {
+            if (item && item.id && item.title) {
+              store.put({
+                ...item,
+                status: item.status || 'want',
+                rating: Number(item.rating) || 0,
+                notes: item.notes || '',
+                addedAt: item.addedAt || Date.now()
+              });
+              count++;
+            }
+          }
+          tx.oncomplete = () => resolve(count);
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+    }
+
+    const dbInstance = new ReadingListDB();
+
+    // ============================================================================
+    // HEBREW / ENGLISH BILINGUAL SCRIPT NORMALIZER
+    // ============================================================================
+    const HEBREW_REGEX = /[\u0590-\u05FF]/;
+    const LATIN_REGEX = /[A-Za-z]/;
+    const NON_HEBREW_NON_LATIN_REGEX = /[\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF\u0400-\u04FF\u0600-\u06FF\u0370-\u03FF]/;
+
+    const KNOWN_AUTHOR_BILINGUAL_MAP = [
+      { patterns: ['村上春樹', 'murakami', 'הרוקי מורקמי', 'מורקמי'], he: 'הרוקי מורקמי', en: 'Haruki Murakami' },
+      { patterns: ['elena ferrante', 'אלנה פרנטה', 'פרנטה'], he: 'אלנה פרנטה', en: 'Elena Ferrante' },
+      { patterns: ['gabriel garcía márquez', 'gabriel garcia marquez', 'גבריאל גרסיה מארקס', 'גרסיה מארקס'], he: 'גבריאל גרסיה מארקס', en: 'Gabriel García Márquez' },
+      { patterns: ['j. k. rowling', 'j.k. rowling', 'rowling', 'ג׳יי קיי רולינג', 'רולינג'], he: 'ג׳יי קיי רולינג', en: 'J.K. Rowling' },
+      { patterns: ['amos oz', 'עמוס עוז'], he: 'עמוס עוז', en: 'Amos Oz' },
+      { patterns: ['david grossman', 'דויד גרוסמן', 'דוד גרוסמן'], he: 'דויד גרוסמן', en: 'David Grossman' },
+      { patterns: ['etgar keret', 'אתגר קרת'], he: 'אתגר קרת', en: 'Etgar Keret' },
+      { patterns: ['zeruya shalev', 'צרויה שלו'], he: 'צרויה שלו', en: 'Zeruya Shalev' },
+      { patterns: ['meir shalev', 'מאיר שלו'], he: 'מאיר שלו', en: 'Meir Shalev' },
+      { patterns: ['a. b. yehoshua', 'a.b. yehoshua', 'א. ב. יהושע', 'אברהם ב. יהושע'], he: 'א.ב. יהושע', en: 'A.B. Yehoshua' },
+      { patterns: ['sami michael', 'סמי מיכאל'], he: 'סמי מיכאל', en: 'Sami Michael' },
+      { patterns: ['fyodor dostoevsky', 'фёдор достоевский', 'פיודור דוסטויבסקי', 'דוסטויבסקי'], he: 'פיודור דוסטויבסקי', en: 'Fyodor Dostoevsky' },
+      { patterns: ['leo tolstoy', 'лев толстой', 'לב טולסטוי', 'טולסטוי'], he: 'לב טולסטוי', en: 'Leo Tolstoy' },
+      { patterns: ['franz kafka', 'פרנץ קפקא', 'קפקא'], he: 'פרנץ קפקא', en: 'Franz Kafka' },
+      { patterns: ['george orwell', 'ג׳ורג׳ אורוול', 'אורוול'], he: 'ג׳ורג׳ אורוול', en: 'George Orwell' },
+      { patterns: ['jane austen', 'ג׳יין אוסטן', 'אוסטן'], he: 'ג׳יין אוסטן', en: 'Jane Austen' },
+      { patterns: ['stephen king', 'סטיבן קינג'], he: 'סטיבן קינג', en: 'Stephen King' },
+      { patterns: ['agatha christie', 'אגתה כריסטי'], he: 'אגתה כריסטי', en: 'Agatha Christie' },
+      { patterns: ['yuval noah harari', 'יובל נח הררי'], he: 'יובל נח הררי', en: 'Yuval Noah Harari' }
+    ];
+
+    const SUBJECT_HEBREW_MAP = {
+      fiction: 'סיפורת',
+      'literary criticism': 'ביקורת ספרות',
+      biography: 'ביוגרפיה',
+      'biography & autobiography': 'ביוגרפיה ואוטוביוגרפיה',
+      history: 'היסטוריה',
+      philosophy: 'פילוסופיה',
+      poetry: 'שירה',
+      drama: 'דרמה',
+      'juvenile fiction': 'סיפורת לילדים ונוער',
+      'young adult fiction': 'ספרות נוער',
+      'science fiction': 'מדע בדיוני',
+      fantasy: 'פנטזיה',
+      'mystery & detective': 'מתח ובלשות',
+      romance: 'רומנטיקה',
+      classics: 'קלאסיקה',
+      'short stories': 'סיפורים קצרים',
+      'translated literature': 'ספרות מתורגמת'
+    };
+
+    const KNOWN_TITLE_BILINGUAL_MAP = [
+      { patterns: ['ノルウェイの森', 'norwegian wood', 'יער נורווגי'], he: 'יער נורווגי', en: 'Norwegian Wood' },
+      { patterns: ['海辺のカフカ', 'kafka on the shore', 'קפקא על החוף'], he: 'קפקא על החוף', en: 'Kafka on the Shore' },
+      { patterns: ['1q84'], he: '1Q84', en: '1Q84' },
+      { patterns: ['ねじまき鳥クロニクル', 'wind-up bird chronicle', 'קורות הציפור המכנית'], he: 'קורות הציפור המכנית', en: 'The Wind-Up Bird Chronicle' },
+      { patterns: ['色彩を持たない多崎つくると', 'colorless tsukuru', 'צוקורו טזאקי חסר הצבע'], he: 'צוקורו טזאקי חסר הצבע ושנות העלייה לרגל שלו', en: 'Colorless Tsukuru Tazaki and His Years of Pilgrimage' },
+      { patterns: ['騎士団長殺し', 'killing commendatore', 'הרג הקומנדטורה'], he: 'הרג הקומנדטורה', en: 'Killing Commendatore' },
+      { patterns: ['街とその不確かな壁', 'city and its uncertain walls', 'העיר וחומותיה הלא-ודאיות'], he: 'העיר וחומותיה הלא-ודאיות', en: 'The City and Its Uncertain Walls' },
+      { patterns: ['my brilliant friend', "l'amica geniale", 'החברה הגאונה'], he: 'החברה הגאונה', en: 'My Brilliant Friend' },
+      { patterns: ['one hundred years of solitude', 'cien años de soledad', 'מאה שנים של בדידות'], he: 'מאה שנים של בדידות', en: 'One Hundred Years of Solitude' },
+      { patterns: ['crime and punishment', 'преступление и наказание', 'החטא ועונשו'], he: 'החטא ועונשו', en: 'Crime and Punishment' },
+      { patterns: ['the brothers karamazov', 'братья карамазовы', 'האחים קרמזוב'], he: 'האחים קרמזוב', en: 'The Brothers Karamazov' },
+      { patterns: ['war and peace', 'война и мир', 'מלחמה ושלום'], he: 'מלחמה ושלום', en: 'War and Peace' },
+      { patterns: ['anna karenina', 'анна каренина', 'אנה קרנינה'], he: 'אנה קרנינה', en: 'Anna Karenina' }
+    ];
+
+    function resolveBilingualAuthor(rawName, searchContext = '') {
+      const clean = (rawName || '').trim();
+      if (!clean) {
+        return { primary: 'מחבר לא צוין', secondary: 'Unknown Author', raw: '' };
+      }
+
+      const lower = clean.toLowerCase();
+      const contextLower = (searchContext || '').toLowerCase();
+
+      for (const entry of KNOWN_AUTHOR_BILINGUAL_MAP) {
+        if (
+          entry.patterns.some((p) => lower.includes(p.toLowerCase())) ||
+          (NON_HEBREW_NON_LATIN_REGEX.test(clean) &&
+            entry.patterns.some((p) => contextLower.includes(p.toLowerCase())))
+        ) {
+          return { primary: entry.he, secondary: entry.en, raw: clean };
+        }
+      }
+
+      if (NON_HEBREW_NON_LATIN_REGEX.test(clean)) {
+        const cleanContext = (searchContext || '').trim();
+        if (HEBREW_REGEX.test(cleanContext)) {
+          return { primary: cleanContext, secondary: 'Translated Edition', raw: clean };
+        }
+        if (LATIN_REGEX.test(cleanContext)) {
+          return { primary: 'מחבר מתורגם', secondary: cleanContext, raw: clean };
+        }
+        return { primary: 'מחבר מתורגם', secondary: 'Translated Author', raw: clean };
+      }
+
+      return { primary: clean, secondary: '', raw: clean };
+    }
+
+    function formatBilingualAuthors(rawAuthorsList = [], searchContext = '') {
+      const list = Array.isArray(rawAuthorsList) && rawAuthorsList.length > 0 ? rawAuthorsList : [];
+      if (list.length === 0) {
+        return {
+          authors: ['מחבר לא צוין'],
+          authorsEn: ['Unknown Author'],
+          bilingualAuthors: [{ primary: 'מחבר לא צוין', secondary: 'Unknown Author' }]
+        };
+      }
+
+      const resolved = list.map((name) => resolveBilingualAuthor(name, searchContext));
+      const uniqueMap = new Map();
+      for (const item of resolved) {
+        if (!uniqueMap.has(item.primary)) {
+          uniqueMap.set(item.primary, item);
+        }
+      }
+      const deduped = Array.from(uniqueMap.values());
+
+      return {
+        authors: deduped.map((a) => a.primary),
+        authorsEn: deduped.map((a) => a.secondary).filter(Boolean),
+        bilingualAuthors: deduped
+      };
+    }
+
+    function formatBilingualTextField(text, { fallbackEn = '', searchContext = '', description = '', isTitle = false } = {}) {
+      const clean = (text || '').trim();
+      if (!clean) return { primary: '', secondary: fallbackEn };
+
+      const lower = clean.toLowerCase();
+      for (const entry of KNOWN_TITLE_BILINGUAL_MAP) {
+        if (entry.patterns.some((p) => lower.includes(p.toLowerCase()))) {
+          return { primary: entry.he, secondary: entry.en };
+        }
+      }
+
+      if (NON_HEBREW_NON_LATIN_REGEX.test(clean)) {
+        const cleanContext = (searchContext || '').trim();
+        if (isTitle && HEBREW_REGEX.test(cleanContext)) {
+          return { primary: cleanContext, secondary: fallbackEn };
+        }
+        const hebrewDescMatch = (description || '').match(/[\u0590-\u05FF][\u0590-\u05FF0-9\s"'״׳\-–:,]{2,60}/);
+        if (isTitle && hebrewDescMatch) {
+          return { primary: hebrewDescMatch[0].trim(), secondary: fallbackEn };
+        }
+        if (!isTitle) {
+          return { primary: '', secondary: '' };
+        }
+      }
+
+      return { primary: clean, secondary: fallbackEn };
+    }
+
+    function formatBilingualSubject(subj) {
+      const clean = (subj || '').trim();
+      if (!clean) return { primary: '', secondary: '' };
+      if (HEBREW_REGEX.test(clean)) {
+        return { primary: clean, secondary: '' };
+      }
+      const mappedHe = SUBJECT_HEBREW_MAP[clean.toLowerCase()];
+      if (mappedHe) {
+        return { primary: mappedHe, secondary: clean };
+      }
+      return { primary: clean, secondary: '' };
+    }
+
+    // ============================================================================
+    // GOOGLE BOOKS & OPEN LIBRARY NORMALIZERS
+    // ============================================================================
+    function normalizeGoogleBookItem(item, index = 0, searchContext = '') {
+      const info = item.volumeInfo || {};
+      const identifiers = Array.isArray(info.industryIdentifiers) ? info.industryIdentifiers : [];
+      const isbnObj =
+        identifiers.find((x) => x.type === 'ISBN_13') ||
+        identifiers.find((x) => x.type === 'ISBN_10') ||
+        identifiers[0];
+      const isbn = isbnObj?.identifier || '';
+
+      const rawDate = info.publishedDate || '';
+      const yearMatch = rawDate.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+      const year = yearMatch ? yearMatch[1] : rawDate;
+
+      const langCode = (info.language || '').toLowerCase();
+      const normalizedLang = langCode === 'iw' || langCode === 'he' ? 'heb' : langCode || 'heb';
+
+      const thumbnail = info.imageLinks?.thumbnail
+        ? info.imageLinks.thumbnail.replace(/^http:\/\//i, 'https://')
+        : '';
+
+      const authorData = formatBilingualAuthors(info.authors, searchContext);
+      const titlePair = formatBilingualTextField(info.title || 'ספר ללא כותר', {
+        searchContext,
+        description: info.description || '',
+        isTitle: true
+      });
+      const subtitlePair = formatBilingualTextField(info.subtitle || '');
+      const publisherPair = formatBilingualTextField(info.publisher || '');
+      const rawSubjects = Array.isArray(info.categories) ? info.categories.slice(0, 6) : [];
+      const bilingualSubjects = rawSubjects.map(formatBilingualSubject);
+
+      return {
+        id: `GB_${item.id || `${Date.now()}_${index}`}`,
+        systemNumber: isbn || item.id || `GB-${index + 1}`,
+        title: titlePair.primary,
+        titleEn: titlePair.secondary,
+        subtitle: subtitlePair.primary,
+        subtitleEn: subtitlePair.secondary,
+        authors: authorData.authors,
+        authorsEn: authorData.authorsEn,
+        bilingualAuthors: authorData.bilingualAuthors,
+        year,
+        publisher: publisherPair.primary,
+        publisherEn: publisherPair.secondary,
+        isbn,
+        language: normalizedLang,
+        subjects: bilingualSubjects.map((s) => s.primary),
+        bilingualSubjects,
+        description: info.description || '',
+        thumbnail,
+        pageCount: info.pageCount || null,
+        nliUrl: info.infoLink || info.canonicalVolumeLink || `https://books.google.co.il/books?q=${encodeURIComponent(info.title || '')}`,
+        source: 'Google Books Catalog'
+      };
+    }
+
+    function normalizeOpenLibraryDoc(doc, index = 0, searchContext = '') {
+      const isbn = Array.isArray(doc.isbn) ? doc.isbn[0] : '';
+      const key = doc.key || `/works/OL_${Date.now()}_${index}`;
+      const langs = Array.isArray(doc.language) ? doc.language : [];
+      const normalizedLang = langs.includes('heb') ? 'heb' : langs[0] || 'heb';
+
+      const authorData = formatBilingualAuthors(doc.author_name, searchContext);
+      const titlePair = formatBilingualTextField(doc.title || 'ספר ללא כותר', {
+        searchContext,
+        isTitle: true
+      });
+      const subtitlePair = formatBilingualTextField(doc.subtitle || '');
+      const rawPub = Array.isArray(doc.publisher) ? doc.publisher[0] : '';
+      const publisherPair = formatBilingualTextField(rawPub);
+      const rawSubjects = Array.isArray(doc.subject) ? doc.subject.slice(0, 6) : [];
+      const bilingualSubjects = rawSubjects.map(formatBilingualSubject);
+
+      return {
+        id: `OL_${key.replace(/[^a-zA-Z0-9_]/g, '_')}`,
+        systemNumber: isbn || key.split('/').pop() || `OL-${index + 1}`,
+        title: titlePair.primary,
+        titleEn: titlePair.secondary,
+        subtitle: subtitlePair.primary,
+        subtitleEn: subtitlePair.secondary,
+        authors: authorData.authors,
+        authorsEn: authorData.authorsEn,
+        bilingualAuthors: authorData.bilingualAuthors,
+        year: doc.first_publish_year ? String(doc.first_publish_year) : '',
+        publisher: publisherPair.primary,
+        publisherEn: publisherPair.secondary,
+        isbn,
+        language: normalizedLang,
+        subjects: bilingualSubjects.map((s) => s.primary),
+        bilingualSubjects,
+        description: '',
+        thumbnail: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg` : '',
+        pageCount: doc.number_of_pages_median || null,
+        nliUrl: `https://openlibrary.org${key}`,
+        source: 'Open Library Catalog'
+      };
+    }
+
+    function buildGoogleBooksUrl({ term, field, language, apiKey, targetPage }) {
+      const cleaned = term.trim();
+      let queryExpr = cleaned;
+      if (field === 'title') {
+        queryExpr = `intitle:${cleaned}`;
+      } else if (field === 'creator') {
+        queryExpr = `inauthor:${cleaned}`;
+      } else if (field === 'sub') {
+        queryExpr = `subject:${cleaned}`;
+      }
+
+      const maxResults = 20;
+      const startIndex = Math.max(0, ((targetPage || 1) - 1) * maxResults);
+
+      const params = new URLSearchParams({
+        q: queryExpr,
+        printType: 'books',
+        maxResults: String(maxResults),
+        startIndex: String(startIndex)
+      });
+
+      if (language === 'heb') {
+        params.set('langRestrict', 'iw');
+      } else if (language === 'eng') {
+        params.set('langRestrict', 'en');
+      }
+
+      if (apiKey && apiKey.trim()) {
+        params.set('key', apiKey.trim());
+      }
+
+      return `${GOOGLE_BOOKS_ENDPOINT}?${params.toString()}`;
+    }
+
+    function buildOpenLibraryUrl({ term, field, language, targetPage }) {
+      const params = new URLSearchParams({
+        limit: '20',
+        page: String(targetPage || 1)
+      });
+
+      if (field === 'title') {
+        params.set('title', term.trim());
+      } else if (field === 'creator') {
+        params.set('author', term.trim());
+      } else if (field === 'sub') {
+        params.set('subject', term.trim());
+      } else {
+        params.set('q', term.trim());
+      }
+
+      if (language) {
+        params.set('language', language);
+      }
+
+      return `${OPEN_LIBRARY_ENDPOINT}?${params.toString()}`;
+    }
+
+    async function fetchJsonWithTimeout(url, timeoutMs = 9000) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal
+        });
+        if (!response.ok) {
+          let bodySnippet = '';
+          try {
+            bodySnippet = (await response.text()).slice(0, 180);
+          } catch {}
+          throw new Error(`HTTP ${response.status}${bodySnippet ? `: ${bodySnippet}` : ''}`);
+        }
+        const data = await response.json();
+        return { data, status: response.status };
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    // ============================================================================
+    // MAIN APPLICATION COMPONENT
+    // ============================================================================
+    function App() {
+      const [activeTab, setActiveTab] = useState('discover');
+      const [showSettings, setShowSettings] = useState(false);
+      const [selectedBook, setSelectedBook] = useState(null);
+      const [toast, setToast] = useState(null);
+
+      const [apiKey, setApiKey] = useState(() => {
+        try {
+          return localStorage.getItem(LOCALSTORAGE_API_KEY) || '';
+        } catch {
+          return '';
+        }
+      });
+      const [apiKeyInput, setApiKeyInput] = useState(apiKey);
+      const [preferredProvider, setPreferredProvider] = useState('google');
+
+      const [searchTerm, setSearchTerm] = useState('הרוקי מורקמי');
+      const [searchField, setSearchField] = useState('any');
+      const [languageFilter, setLanguageFilter] = useState('heb');
+      const [page, setPage] = useState(1);
+      const [results, setResults] = useState([]);
+      const [totalResults, setTotalResults] = useState(0);
+      const [isLoading, setIsLoading] = useState(false);
+      const [connectionMode, setConnectionMode] = useState('initializing');
+      const [apiNotice, setApiNotice] = useState(null);
+      const [debugInfo, setDebugInfo] = useState({
+        url: '',
+        status: 'Idle',
+        mode: 'Google Books API',
+        errorDetail: ''
+      });
+
+      const [savedBooks, setSavedBooks] = useState([]);
+      const [dbStatus, setDbStatus] = useState({ connected: false, error: null });
+      const [shelfStatusFilter, setShelfStatusFilter] = useState('all');
+      const [shelfSearch, setShelfSearch] = useState('');
+      const [expandedNotesId, setExpandedNotesId] = useState(null);
+      const fileInputRef = useRef(null);
+
+      const showToast = useCallback((message, type = 'success') => {
+        setToast({ message, type });
+        setTimeout(() => {
+          setToast((prev) => (prev?.message === message ? null : prev));
+        }, 3200);
+      }, []);
+
+      const refreshSavedBooks = useCallback(async () => {
+        try {
+          const books = await dbInstance.getAllBooks();
+          setSavedBooks(books);
+          setDbStatus({ connected: true, error: null });
+        } catch (err) {
+          setDbStatus({ connected: false, error: err.message });
+        }
+      }, []);
+
+      useEffect(() => {
+        refreshSavedBooks();
+      }, [refreshSavedBooks]);
+
+      const savedBooksMap = useMemo(() => {
+        const map = new Map();
+        for (const b of savedBooks) {
+          map.set(b.id, b);
+        }
+        return map;
+      }, [savedBooks]);
+
+      const shelfCounts = useMemo(() => {
+        const counts = { all: savedBooks.length, want: 0, reading: 0, finished: 0 };
+        for (const b of savedBooks) {
+          if (counts[b.status] !== undefined) counts[b.status]++;
+        }
+        return counts;
+      }, [savedBooks]);
+
+      const filteredShelfBooks = useMemo(() => {
+        return savedBooks.filter((book) => {
+          if (shelfStatusFilter !== 'all' && book.status !== shelfStatusFilter) {
+            return false;
+          }
+          if (!shelfSearch.trim()) return true;
+          const q = shelfSearch.toLowerCase();
+          return (
+            (book.title || '').toLowerCase().includes(q) ||
+            (book.authors || []).join(' ').toLowerCase().includes(q) ||
+            (book.notes || '').toLowerCase().includes(q) ||
+            (book.subjects || []).join(' ').toLowerCase().includes(q)
+          );
+        });
+      }, [savedBooks, shelfSearch, shelfStatusFilter]);
+
+      const executeSearch = useCallback(
+        async ({
+          term = searchTerm,
+          field = searchField,
+          lang = languageFilter,
+          targetPage = page,
+          provider = preferredProvider,
+          overrideKey = null
+        } = {}) => {
+          const trimmed = term.trim();
+          const effectiveKey = (overrideKey !== null ? overrideKey : apiKey).trim();
+
+          if (!trimmed) {
+            setResults(SAMPLE_NLI_RECORDS);
+            setTotalResults(SAMPLE_NLI_RECORDS.length);
+            setConnectionMode('offline');
+            setApiNotice({
+              type: 'fallback',
+              message: 'Showing curated Hebrew & translated-to-Hebrew highlights. Enter any title, author, or translated work above to search live.'
+            });
+            return;
+          }
+
+          const googleUrl = buildGoogleBooksUrl({
+            term: trimmed,
+            field,
+            language: lang,
+            apiKey: effectiveKey,
+            targetPage
+          });
+          const openLibUrl = buildOpenLibraryUrl({
+            term: trimmed,
+            field,
+            language: lang,
+            targetPage
+          });
+
+          setIsLoading(true);
+          setApiNotice(null);
+          setDebugInfo({
+            url: provider === 'openlibrary' ? openLibUrl : googleUrl,
+            status: 'Requesting...',
+            mode: provider === 'openlibrary' ? 'Open Library API' : 'Google Books API',
+            errorDetail: ''
+          });
+
+          try {
+            if (provider === 'openlibrary') {
+              const res = await fetchJsonWithTimeout(openLibUrl, 9500);
+              const docs = Array.isArray(res.data?.docs) ? res.data.docs : [];
+              const normalized = docs.map((d, i) => normalizeOpenLibraryDoc(d, i, trimmed));
+              const total = Number(res.data?.numFound || normalized.length);
+
+              setResults(normalized);
+              setTotalResults(total);
+              setConnectionMode('openlibrary');
+              setDebugInfo({
+                url: openLibUrl,
+                status: `HTTP ${res.status} OK (${normalized.length} books)`,
+                mode: 'Open Library API (Direct CORS)',
+                errorDetail: ''
+              });
+              setApiNotice({
+                type: 'live',
+                message: `Open Library API connected (${normalized.length} records loaded).`
+              });
+              return;
+            }
+
+            try {
+              const res = await fetchJsonWithTimeout(googleUrl, 9000);
+              const items = Array.isArray(res.data?.items) ? res.data.items : [];
+              const normalized = items.map((item, i) => normalizeGoogleBookItem(item, i, trimmed));
+              const total = Number(res.data?.totalItems || normalized.length);
+
+              setResults(normalized);
+              setTotalResults(total);
+              setConnectionMode('google');
+              setDebugInfo({
+                url: googleUrl,
+                status: `HTTP ${res.status} OK (${normalized.length} books)`,
+                mode: 'Google Books API (Direct CORS)',
+                errorDetail: ''
+              });
+              setApiNotice({
+                type: 'live',
+                message: `Google Books Catalog connected (${normalized.length} Hebrew & translated editions loaded).`
+              });
+            } catch (googleErr) {
+              const olRes = await fetchJsonWithTimeout(openLibUrl, 9500);
+              const docs = Array.isArray(olRes.data?.docs) ? olRes.data.docs : [];
+              const normalized = docs.map((d, i) => normalizeOpenLibraryDoc(d, i, trimmed));
+              const total = Number(olRes.data?.numFound || normalized.length);
+
+              setResults(normalized);
+              setTotalResults(total);
+              setConnectionMode('openlibrary');
+              setDebugInfo({
+                url: openLibUrl,
+                status: `HTTP ${olRes.status} OK via Open Library Failover`,
+                mode: 'Open Library API (Automatic Failover)',
+                errorDetail: `Google Books note: ${googleErr.message}`
+              });
+              setApiNotice({
+                type: 'live',
+                message: `Connected via Open Library backup catalog (${normalized.length} records loaded).`
+              });
+            }
+          } catch (err) {
+            const lowerTerm = trimmed.toLowerCase();
+            const filteredSamples = SAMPLE_NLI_RECORDS.filter((rec) => {
+              if (lang && rec.language !== lang) return false;
+              const haystack = [rec.title, rec.subtitle, ...rec.authors, rec.publisher, ...rec.subjects]
+                .join(' ')
+                .toLowerCase();
+              return haystack.includes(lowerTerm);
+            });
+
+            const fallbackResults = filteredSamples.length > 0 ? filteredSamples : SAMPLE_NLI_RECORDS;
+            setResults(fallbackResults);
+            setTotalResults(fallbackResults.length);
+            setConnectionMode('offline');
+
+            setDebugInfo({
+              url: googleUrl,
+              status: 'Offline Fallback Active',
+              mode: 'Curated Archive',
+              errorDetail: err.message
+            });
+
+            setApiNotice({
+              type: 'fallback',
+              message: `Could not reach live catalog (${err.message}). Showing curated Hebrew & translated books so you can keep browsing and saving.`
+            });
+          } finally {
+            setIsLoading(false);
+          }
+        },
+        [apiKey, languageFilter, page, preferredProvider, searchField, searchTerm]
+      );
+
+      useEffect(() => {
+        executeSearch({ term: 'הרוקי מורקמי', field: 'any', lang: 'heb', targetPage: 1 });
+      }, []);
+
+      const handleToggleSaveBook = async (book) => {
+        try {
+          const existing = savedBooksMap.get(book.id);
+          if (existing) {
+            await dbInstance.deleteBook(book.id);
+            await refreshSavedBooks();
+            showToast(`Removed "${book.title}" from your shelf`, 'info');
+          } else {
+            const entry = {
+              ...book,
+              status: 'want',
+              rating: 0,
+              notes: '',
+              addedAt: Date.now()
+            };
+            await dbInstance.putBook(entry);
+            await refreshSavedBooks();
+            showToast(`Saved "${book.title}" to Want to Read`);
+          }
+        } catch (err) {
+          showToast(`Storage error: ${err.message}`, 'error');
+        }
+      };
+
+      const handleUpdateStatus = async (book, newStatus) => {
+        try {
+          const updated = { ...book, status: newStatus, updatedAt: Date.now() };
+          await dbInstance.putBook(updated);
+          await refreshSavedBooks();
+          if (selectedBook?.id === book.id) setSelectedBook(updated);
+          showToast('Reading status updated');
+        } catch (err) {
+          showToast(`Failed to update status: ${err.message}`, 'error');
+        }
+      };
+
+      const handleUpdateRating = async (book, rating) => {
+        try {
+          const nextRating = book.rating === rating ? 0 : rating;
+          const updated = { ...book, rating: nextRating, updatedAt: Date.now() };
+          await dbInstance.putBook(updated);
+          await refreshSavedBooks();
+          if (selectedBook?.id === book.id) setSelectedBook(updated);
+        } catch (err) {
+          showToast(`Failed to save rating: ${err.message}`, 'error');
+        }
+      };
+
+      const handleSaveNotes = async (book, notesText) => {
+        try {
+          const updated = { ...book, notes: notesText, updatedAt: Date.now() };
+          await dbInstance.putBook(updated);
+          await refreshSavedBooks();
+          if (selectedBook?.id === book.id) setSelectedBook(updated);
+          showToast('Personal notes saved to IndexedDB');
+        } catch (err) {
+          showToast(`Failed to save notes: ${err.message}`, 'error');
+        }
+      };
+
+      const handleRemoveFromShelf = async (book) => {
+        try {
+          await dbInstance.deleteBook(book.id);
+          await refreshSavedBooks();
+          if (selectedBook?.id === book.id) setSelectedBook(null);
+          showToast(`Removed "${book.title}"`, 'info');
+        } catch (err) {
+          showToast(`Failed to remove book: ${err.message}`, 'error');
+        }
+      };
+
+      const handleExportJSON = () => {
+        try {
+          const payload = {
+            exportedAt: new Date().toISOString(),
+            source: 'Hebrew Reading Shelf (IndexedDB)',
+            count: savedBooks.length,
+            books: savedBooks
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `hebrew-reading-list-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast(`Exported ${savedBooks.length} books as JSON`);
+        } catch (err) {
+          showToast(`Export failed: ${err.message}`, 'error');
+        }
+      };
+
+      const handleImportJSON = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const list = Array.isArray(parsed) ? parsed : parsed.books;
+          if (!Array.isArray(list)) {
+            throw new Error('Invalid backup format: expected a JSON array of books.');
+          }
+          const importedCount = await dbInstance.bulkImport(list);
+          await refreshSavedBooks();
+          showToast(`Imported ${importedCount} books into IndexedDB`);
+        } catch (err) {
+          showToast(`Import failed: ${err.message}`, 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+
+      const handleSaveSettings = (e) => {
+        e.preventDefault();
+        const cleaned = apiKeyInput.trim();
+        setApiKey(cleaned);
+        setApiKeyInput(cleaned);
+        try {
+          if (cleaned) {
+            localStorage.setItem(LOCALSTORAGE_API_KEY, cleaned);
+          } else {
+            localStorage.removeItem(LOCALSTORAGE_API_KEY);
+          }
+        } catch {}
+        setShowSettings(false);
+        showToast('Catalog source settings updated');
+        executeSearch({ targetPage: 1, provider: preferredProvider, overrideKey: cleaned });
+      };
+
+      return (
+        <div className="min-h-screen bg-[#FAF8F5] text-[#1E242B] font-sans selection:bg-[#C85A32]/20">
+          {toast && (
+            <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border border-[#E6E0D6] bg-[#1E242B] px-4 py-3 text-sm text-white shadow-xl">
+              {toast.type === 'error' ? (
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              )}
+              <span>{toast.message}</span>
+            </div>
+          )}
+
+          {/* Top Editorial Header */}
+          <header className="sticky top-0 z-30 border-b border-[#E6E0D6] bg-[#FAF8F5]/95 backdrop-blur-md">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#C85A32] text-white shadow-sm">
+                    <BookOpen className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E242B]">
+                        Hebrew &amp; Translated Books
+                      </h1>
+                      <span
+                        dir="rtl"
+                        className="hidden sm:inline-block rounded-md bg-[#E6E0D6]/70 px-2 py-0.5 text-xs font-medium text-[#1E242B]"
+                      >
+                        קטלוג ספרים בעברית
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-500">
+                      Original &amp; Translated Hebrew Editions • IndexedDB Reading Shelf
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div
+                    title={
+                      connectionMode === 'google'
+                        ? 'Connected directly to Google Books API (CORS enabled)'
+                        : connectionMode === 'openlibrary'
+                        ? 'Connected directly to Open Library API'
+                        : 'Using offline curated archive records'
+                    }
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold shadow-sm ${
+                      connectionMode === 'google'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : connectionMode === 'openlibrary'
+                        ? 'border-sky-200 bg-sky-50 text-sky-800'
+                        : 'border-amber-200 bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        connectionMode === 'google'
+                          ? 'bg-emerald-500'
+                          : connectionMode === 'openlibrary'
+                          ? 'bg-sky-500'
+                          : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>
+                      {connectionMode === 'google'
+                        ? 'Google Books API (Live)'
+                        : connectionMode === 'openlibrary'
+                        ? 'Open Library API (Live)'
+                        : connectionMode === 'initializing'
+                        ? 'Connecting...'
+                        : 'Offline Curated Catalog'}
+                    </span>
+                  </div>
+
+                  <div
+                    title={
+                      dbStatus.connected
+                        ? `IndexedDB (${DB_NAME}) active`
+                        : `DB Error: ${dbStatus.error}`
+                    }
+                    className="hidden lg:flex items-center gap-2 rounded-full border border-[#E6E0D6] bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        dbStatus.connected ? 'bg-emerald-500' : 'bg-rose-500'
+                      }`}
+                    />
+                    <Database className="h-3.5 w-3.5 text-stone-400" />
+                    <span>
+                      IndexedDB •{' '}
+                      <strong className="text-[#1E242B]">{savedBooks.length}</strong>{' '}
+                      {savedBooks.length === 1 ? 'book' : 'books'}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowSettings((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                      showSettings
+                        ? 'border-[#1E242B] bg-[#1E242B] text-white'
+                        : 'border-[#E6E0D6] bg-white text-[#1E242B] hover:border-stone-400'
+                    }`}
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    <span>API Settings</span>
+                  </button>
+                </div>
+              </div>
+
+              {showSettings && (
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="mb-4 rounded-2xl border border-[#E6E0D6] bg-white p-4 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-4 border-b border-stone-100 pb-3 mb-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#1E242B]">
+                        Catalog Source &amp; API Configuration (Direct Browser CORS — No Proxy Needed)
+                      </h2>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        Uses Google Books API (<code className="font-mono">langRestrict=iw</code>) by default to surface both original Hebrew fiction and international titles translated into Hebrew, with automatic Open Library failover.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings(false)}
+                      className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div className="md:col-span-5">
+                      <label className="block text-xs font-medium text-stone-700 mb-1">
+                        Primary Catalog Engine
+                      </label>
+                      <select
+                        value={preferredProvider}
+                        onChange={(e) => setPreferredProvider(e.target.value)}
+                        className="w-full rounded-xl border border-stone-300 bg-[#FAF8F5] px-3 py-2 text-xs font-medium text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+                      >
+                        <option value="google">Google Books API (Best for Translated &amp; Modern Hebrew)</option>
+                        <option value="openlibrary">Open Library API (Community Bibliographic Catalog)</option>
+                      </select>
+                    </div>
+
+                    <div className="md:col-span-5">
+                      <label className="block text-xs font-medium text-stone-700 mb-1">
+                        Optional Google Books API Key (works blank out of the box)
+                      </label>
+                      <input
+                        type="text"
+                        value={apiKeyInput}
+                        onChange={(e) => setApiKeyInput(e.target.value)}
+                        placeholder="Optional — leave blank for standard free quota"
+                        className="w-full rounded-xl border border-stone-300 bg-[#FAF8F5] px-3 py-2 text-xs font-mono text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2 flex gap-2 justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setApiKeyInput('');
+                          setPreferredProvider('google');
+                        }}
+                        className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-[#C85A32] px-4 py-2 text-xs font-semibold text-white hover:bg-[#b24d28] transition"
+                      >
+                        Save &amp; Test
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#1E242B]">
+                          API Diagnostics:
+                        </span>
+                        <span className="rounded bg-white border border-[#E6E0D6] px-2 py-0.5 font-mono text-[11px] text-stone-700">
+                          {debugInfo.mode} • {debugInfo.status}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() =>
+                          executeSearch({
+                            targetPage: page,
+                            provider: preferredProvider,
+                            overrideKey: apiKeyInput
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E6E0D6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1E242B] hover:border-[#C85A32] hover:text-[#C85A32] transition"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
+                        <span>Test Connection Now</span>
+                      </button>
+                    </div>
+
+                    <div className="font-mono text-[11px] text-stone-600 break-all bg-white rounded-lg border border-stone-200/80 p-2">
+                      {debugInfo.url ||
+                        buildGoogleBooksUrl({
+                          term: searchTerm || 'הרוקי מורקמי',
+                          field: searchField,
+                          language: languageFilter,
+                          apiKey: apiKeyInput,
+                          targetPage: page
+                        })}
+                    </div>
+
+                    {debugInfo.errorDetail && (
+                      <p className="mt-1.5 font-mono text-[11px] text-rose-700 break-all">
+                        Note: {debugInfo.errorDetail}
+                      </p>
+                    )}
+                  </div>
+                </form>
+              )}
+
+              <nav className="flex gap-2 -mb-px" aria-label="Primary Views">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discover')}
+                  className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+                    activeTab === 'discover'
+                      ? 'border-[#C85A32] text-[#C85A32]'
+                      : 'border-transparent text-stone-500 hover:text-[#1E242B]'
+                  }`}
+                >
+                  <Search className="h-4 w-4" />
+                  <span>Discover</span>
+                  <span dir="rtl" className="text-xs font-normal opacity-80">
+                    חיפוש בקטלוג
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('shelf')}
+                  className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+                    activeTab === 'shelf'
+                      ? 'border-[#C85A32] text-[#C85A32]'
+                      : 'border-transparent text-stone-500 hover:text-[#1E242B]'
+                  }`}
+                >
+                  <Bookmark className="h-4 w-4" />
+                  <span>My Shelf</span>
+                  <span dir="rtl" className="text-xs font-normal opacity-80">
+                    המדף שלי
+                  </span>
+                  <span className="ml-1 rounded-full bg-[#1E242B] px-2 py-0.5 text-[11px] font-bold text-white">
+                    {savedBooks.length}
+                  </span>
+                </button>
+              </nav>
+            </div>
+          </header>
+
+          <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6">
+            {activeTab === 'discover' && (
+              <section aria-label="Catalog Search">
+                <div className="rounded-2xl border border-[#E6E0D6] bg-white p-4 sm:p-5 shadow-sm">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setPage(1);
+                      executeSearch({ targetPage: 1 });
+                    }}
+                    className="flex flex-col md:flex-row gap-3"
+                  >
+                    <div className="relative flex-1">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
+                        <Search className="h-4 w-4" />
+                      </span>
+                      <input
+                        type="text"
+                        dir="auto"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="חפש שם ספר, מחבר או נושא... / Search Hebrew or English books..."
+                        className="w-full rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] pl-10 pr-9 py-2.5 text-sm text-[#1E242B] placeholder:text-stone-400 focus:border-[#C85A32] focus:bg-white focus:outline-none transition"
+                      />
+                      {searchTerm && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchTerm('')}
+                          aria-label="Clear search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-stone-400 hover:text-stone-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2 sm:gap-3">
+                      <select
+                        aria-label="Search Field"
+                        value={searchField}
+                        onChange={(e) => setSearchField(e.target.value)}
+                        className="rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] px-3 py-2.5 text-xs sm:text-sm font-medium text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+                      >
+                        <option value="any">All Fields / הכל</option>
+                        <option value="title">Title / כותר</option>
+                        <option value="creator">Author / מחבר</option>
+                        <option value="sub">Subject / נושא</option>
+                      </select>
+
+                      <select
+                        aria-label="Language Filter"
+                        value={languageFilter}
+                        onChange={(e) => setLanguageFilter(e.target.value)}
+                        className="rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] px-3 py-2.5 text-xs sm:text-sm font-medium text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+                      >
+                        <option value="heb">Hebrew (עברית)</option>
+                        <option value="">All Languages</option>
+                        <option value="eng">English</option>
+                      </select>
+
+                      <button
+                        type="submit"
+                        disabled={isLoading}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C85A32] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#b24d28] disabled:opacity-60 transition cursor-pointer"
+                      >
+                        {isLoading ? (
+                          <RefreshCw className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Search className="h-4 w-4" />
+                        )}
+                        <span>Search</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {apiNotice && (
+                  <div
+                    className={`mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+                      apiNotice.type === 'live'
+                        ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                        : 'border-amber-200 bg-amber-50/80 text-amber-950'
+                    }`}
+                  >
+                    <div className="flex items-start sm:items-center gap-2.5">
+                      {apiNotice.type === 'live' ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+                      ) : (
+                        <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+                      )}
+                      <p className="leading-relaxed">{apiNotice.message}</p>
+                    </div>
+
+                    {apiNotice.type === 'fallback' && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => {
+                            const nextProvider = preferredProvider === 'google' ? 'openlibrary' : 'google';
+                            setPreferredProvider(nextProvider);
+                            executeSearch({ targetPage: page, provider: nextProvider });
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          {isLoading && <RefreshCw className="h-3 w-3 animate-spin" />}
+                          <span>
+                            Try {preferredProvider === 'google' ? 'Open Library API' : 'Google Books API'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-6">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-stone-600">
+                      {isLoading
+                        ? 'Searching Hebrew & Translated Editions...'
+                        : `Showing ${results.length} catalog records${
+                            totalResults > results.length ? ` of ${totalResults}` : ''
+                          }`}
+                    </h2>
+                    {results.length > 0 && (
+                      <span className="text-xs text-stone-400">Page {page}</span>
+                    )}
+                  </div>
+
+                  {isLoading ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {[1, 2, 3, 4].map((n) => (
+                        <div
+                          key={n}
+                          className="h-48 animate-pulse rounded-2xl border border-[#E6E0D6] bg-white p-5"
+                        >
+                          <div className="h-5 w-2/3 rounded bg-stone-200 mb-3" />
+                          <div className="h-4 w-1/3 rounded bg-stone-100 mb-4" />
+                          <div className="h-3 w-full rounded bg-stone-100 mb-2" />
+                          <div className="h-3 w-4/5 rounded bg-stone-100" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : results.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E6E0D6] bg-white p-12 text-center">
+                      <BookOpen className="mx-auto h-10 w-10 text-stone-300 mb-3" />
+                      <h3 className="text-base font-semibold text-[#1E242B]">
+                        No matching books found
+                      </h3>
+                      <p className="mt-1 text-sm text-stone-500 max-w-md mx-auto">
+                        Try switching the search field to &ldquo;All Fields&rdquo;, clearing the language filter, or searching in Hebrew or English.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {results.map((book) => {
+                        const isSaved = savedBooksMap.has(book.id);
+                        const savedEntry = savedBooksMap.get(book.id);
+                        return (
+                          <article
+                            key={book.id}
+                            className="group flex flex-col justify-between rounded-2xl border border-[#E6E0D6] bg-white p-5 shadow-sm hover:border-[#C85A32]/50 hover:shadow-md transition"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {book.language && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-[#FAF8F5] border border-[#E6E0D6] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-stone-600">
+                                      <Globe className="h-3 w-3 text-[#C85A32]" />
+                                      {book.language}
+                                    </span>
+                                  )}
+                                  {book.year && (
+                                    <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                                      {book.year}
+                                    </span>
+                                  )}
+                                  {book.isbn && (
+                                    <span className="hidden sm:inline-block rounded-md bg-stone-50 px-2 py-0.5 text-[11px] font-mono text-stone-500">
+                                      ISBN {book.isbn}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <span className="text-[11px] font-mono text-stone-400">
+                                  #{book.systemNumber}
+                                </span>
+                              </div>
+
+                              <div className="flex gap-3.5">
+                                {book.thumbnail && (
+                                  <img
+                                    src={book.thumbnail}
+                                    alt={book.title}
+                                    onClick={() => setSelectedBook(book)}
+                                    className="h-24 w-16 shrink-0 rounded-lg border border-[#E6E0D6] object-cover shadow-sm cursor-pointer"
+                                  />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div
+                                    onClick={() => setSelectedBook(book)}
+                                    className="cursor-pointer"
+                                  >
+                                    <h3
+                                      dir="auto"
+                                      className="text-lg font-bold leading-snug text-[#1E242B] group-hover:text-[#C85A32] transition"
+                                    >
+                                      {book.title}
+                                    </h3>
+                                    {book.titleEn && (
+                                      <p dir="ltr" className="text-xs font-medium text-stone-400">
+                                        {book.titleEn}
+                                      </p>
+                                    )}
+                                    {book.subtitle && (
+                                      <p
+                                        dir="auto"
+                                        className="mt-0.5 text-xs text-stone-500 line-clamp-1"
+                                      >
+                                        {book.subtitle}
+                                        {book.subtitleEn ? ` (${book.subtitleEn})` : ''}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <div className="mt-2">
+                                    <p
+                                      dir="auto"
+                                      className="text-sm font-medium text-stone-700"
+                                    >
+                                      {book.authors.join(' • ')}
+                                    </p>
+                                    {book.authorsEn && book.authorsEn.length > 0 && (
+                                      <p dir="ltr" className="text-xs text-stone-400">
+                                        {book.authorsEn.join(' • ')}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {book.publisher && (
+                                    <p
+                                      dir="auto"
+                                      className="mt-1 text-xs text-stone-500"
+                                    >
+                                      {book.publisher}
+                                      {book.publisherEn ? ` (${book.publisherEn})` : ''}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              {(book.bilingualSubjects || book.subjects) &&
+                                (book.bilingualSubjects?.length > 0 || book.subjects?.length > 0) && (
+                                  <div className="mt-3 flex flex-wrap gap-1.5">
+                                    {(book.bilingualSubjects ||
+                                      book.subjects.map((s) => ({ primary: s, secondary: '' })))
+                                      .slice(0, 3)
+                                      .map((subj, idx) => (
+                                        <span
+                                          key={idx}
+                                          dir="auto"
+                                          className="rounded-lg bg-[#FAF8F5] border border-[#E6E0D6] px-2 py-0.5 text-[11px] text-stone-600"
+                                        >
+                                          {subj.primary}
+                                          {subj.secondary ? ` • ${subj.secondary}` : ''}
+                                        </span>
+                                      ))}
+                                  </div>
+                                )}
+                            </div>
+
+                            <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedBook(book)}
+                                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 transition"
+                                >
+                                  <Layers className="h-3.5 w-3.5" />
+                                  <span>Metadata</span>
+                                </button>
+
+                                <a
+                                  href={book.nliUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-[#C85A32] transition"
+                                >
+                                  <span>Book Page</span>
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSaveBook(book)}
+                                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                                  isSaved
+                                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                                    : 'bg-[#1E242B] text-white hover:bg-[#C85A32]'
+                                }`}
+                              >
+                                {isSaved ? (
+                                  <>
+                                    <BookmarkCheck className="h-3.5 w-3.5" />
+                                    <span>
+                                      Saved ✓{' '}
+                                      {savedEntry?.status === 'finished'
+                                        ? '(Finished)'
+                                        : savedEntry?.status === 'reading'
+                                        ? '(Reading)'
+                                        : ''}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Bookmark className="h-3.5 w-3.5" />
+                                    <span>+ Want to Read</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {results.length > 0 && (
+                    <div className="mt-6 flex items-center justify-between border-t border-[#E6E0D6] pt-4">
+                      <button
+                        type="button"
+                        disabled={page <= 1 || isLoading}
+                        onClick={() => {
+                          const prev = Math.max(1, page - 1);
+                          setPage(prev);
+                          executeSearch({ targetPage: prev });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-4 py-2 text-xs font-semibold text-[#1E242B] hover:border-stone-400 disabled:opacity-40 transition"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        <span>Previous Page</span>
+                      </button>
+
+                      <span className="text-xs font-medium text-stone-500">
+                        Page <strong className="text-[#1E242B]">{page}</strong>
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={results.length < 20 || isLoading}
+                        onClick={() => {
+                          const next = page + 1;
+                          setPage(next);
+                          executeSearch({ targetPage: next });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-4 py-2 text-xs font-semibold text-[#1E242B] hover:border-stone-400 disabled:opacity-40 transition"
+                      >
+                        <span>Next Page</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'shelf' && (
+              <section aria-label="Personal Reading List">
+                <div className="rounded-2xl border border-[#E6E0D6] bg-white p-4 sm:p-5 shadow-sm">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShelfStatusFilter('all')}
+                        className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                          shelfStatusFilter === 'all'
+                            ? 'bg-[#1E242B] text-white'
+                            : 'bg-[#FAF8F5] text-stone-600 hover:bg-stone-200/60'
+                        }`}
+                      >
+                        All ({shelfCounts.all})
+                      </button>
+
+                      {READING_STATUSES.map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setShelfStatusFilter(st.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                            shelfStatusFilter === st.id
+                              ? 'bg-[#C85A32] text-white'
+                              : 'bg-[#FAF8F5] text-stone-600 hover:bg-stone-200/60'
+                          }`}
+                        >
+                          <span>{st.label}</span>
+                          <span className="opacity-75">({shelfCounts[st.id]})</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 sm:w-56">
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400">
+                          <Filter className="h-3.5 w-3.5" />
+                        </span>
+                        <input
+                          type="text"
+                          dir="auto"
+                          value={shelfSearch}
+                          onChange={(e) => setShelfSearch(e.target.value)}
+                          placeholder="Filter saved books..."
+                          className="w-full rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] pl-8 pr-3 py-2 text-xs text-[#1E242B] focus:border-[#C85A32] focus:bg-white focus:outline-none"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleExportJSON}
+                        disabled={savedBooks.length === 0}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#1E242B] hover:border-stone-400 disabled:opacity-40 transition"
+                        title="Export reading list to JSON file"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Export JSON</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D6] bg-white px-3 py-2 text-xs font-semibold text-[#1E242B] hover:border-stone-400 transition"
+                        title="Import JSON backup into IndexedDB"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Import</span>
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/json"
+                        onChange={handleImportJSON}
+                        className="hidden"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6">
+                  {savedBooks.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E6E0D6] bg-white p-12 text-center">
+                      <Bookmark className="mx-auto h-10 w-10 text-stone-300 mb-3" />
+                      <h3 className="text-base font-semibold text-[#1E242B]">
+                        Your reading shelf is empty
+                      </h3>
+                      <p className="mt-1 text-sm text-stone-500 max-w-md mx-auto">
+                        Search the Hebrew catalog in the Discover tab and click &ldquo;+ Want to Read&rdquo; to save books locally in IndexedDB.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('discover')}
+                        className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#C85A32] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#b24d28] transition"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        <span>Explore Catalog</span>
+                      </button>
+                    </div>
+                  ) : filteredShelfBooks.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E6E0D6] bg-white p-10 text-center">
+                      <p className="text-sm text-stone-500">
+                        No saved books match your current filter.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3.5">
+                      {filteredShelfBooks.map((book) => {
+                        const statusObj =
+                          READING_STATUSES.find((s) => s.id === book.status) ||
+                          READING_STATUSES[0];
+                        const isNotesOpen = expandedNotesId === book.id;
+
+                        return (
+                          <article
+                            key={book.id}
+                            className="rounded-2xl border border-[#E6E0D6] bg-white p-4 sm:p-5 shadow-sm transition hover:border-stone-300"
+                          >
+                            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusObj.badgeClass}`}
+                                  >
+                                    <span>{statusObj.label}</span>
+                                    <span dir="rtl" className="opacity-75">
+                                      • {statusObj.hebrew}
+                                    </span>
+                                  </span>
+                                  {book.year && (
+                                    <span className="text-xs text-stone-400">
+                                      {book.year}
+                                    </span>
+                                  )}
+                                  {book.language && (
+                                    <span className="text-[11px] uppercase font-semibold text-stone-400">
+                                      [{book.language}]
+                                    </span>
+                                  )}
+                                </div>
+
+                                <h3
+                                  dir="auto"
+                                  onClick={() => setSelectedBook(book)}
+                                  className="text-lg font-bold text-[#1E242B] hover:text-[#C85A32] cursor-pointer transition"
+                                >
+                                  {book.title}
+                                </h3>
+
+                                <p
+                                  dir="auto"
+                                  className="mt-1 text-sm font-medium text-stone-700"
+                                >
+                                  {(book.authors || []).join(' • ')}
+                                  {book.authorsEn && book.authorsEn.length > 0 && (
+                                    <span dir="ltr" className="ml-2 text-xs font-normal text-stone-400">
+                                      ({book.authorsEn.join(' • ')})
+                                    </span>
+                                  )}
+                                </p>
+
+                                {book.publisher && (
+                                  <p dir="auto" className="mt-0.5 text-xs text-stone-500">
+                                    {book.publisher}
+                                    {book.publisherEn ? ` (${book.publisherEn})` : ''}
+                                  </p>
+                                )}
+
+                                <div className="mt-3 flex items-center gap-1">
+                                  <span className="text-xs text-stone-400 mr-1">
+                                    Rating:
+                                  </span>
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <button
+                                      key={star}
+                                      type="button"
+                                      onClick={() => handleUpdateRating(book, star)}
+                                      aria-label={`Rate ${star} stars`}
+                                      className="p-0.5 text-amber-400 hover:scale-110 transition"
+                                    >
+                                      <Star
+                                        className={`h-4 w-4 ${
+                                          star <= (book.rating || 0)
+                                            ? 'fill-amber-400 text-amber-400'
+                                            : 'text-stone-300'
+                                        }`}
+                                      />
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                                <select
+                                  aria-label="Reading Status"
+                                  value={book.status || 'want'}
+                                  onChange={(e) =>
+                                    handleUpdateStatus(book, e.target.value)
+                                  }
+                                  className="rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+                                >
+                                  {READING_STATUSES.map((st) => (
+                                    <option key={st.id} value={st.id}>
+                                      {st.label} ({st.hebrew})
+                                    </option>
+                                  ))}
+                                </select>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedNotesId(isNotesOpen ? null : book.id)
+                                  }
+                                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                                    isNotesOpen || book.notes
+                                      ? 'border-[#C85A32]/40 bg-[#C85A32]/10 text-[#C85A32]'
+                                      : 'border-[#E6E0D6] bg-white text-stone-600 hover:bg-stone-50'
+                                  }`}
+                                >
+                                  <FileText className="h-3.5 w-3.5" />
+                                  <span>{book.notes ? 'Notes ✓' : 'Notes'}</span>
+                                </button>
+
+                                <a
+                                  href={book.nliUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Open Book Details"
+                                  className="rounded-xl border border-[#E6E0D6] bg-white p-2 text-stone-600 hover:text-[#C85A32] hover:border-stone-400 transition"
+                                >
+                                  <ExternalLink className="h-4 w-4" />
+                                </a>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveFromShelf(book)}
+                                  title="Remove from shelf"
+                                  className="rounded-xl border border-[#E6E0D6] bg-white p-2 text-stone-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {!isNotesOpen && book.notes && (
+                              <div
+                                onClick={() => setExpandedNotesId(book.id)}
+                                className="mt-3 rounded-xl bg-[#FAF8F5] border border-[#E6E0D6] px-3.5 py-2.5 text-xs text-stone-700 cursor-pointer hover:border-[#C85A32]/40 transition"
+                              >
+                                <span className="font-semibold text-stone-500 mr-1.5">
+                                  Note:
+                                </span>
+                                <span dir="auto">{book.notes}</span>
+                              </div>
+                            )}
+
+                            {isNotesOpen && (
+                              <NotesEditor
+                                book={book}
+                                onSave={(val) => {
+                                  handleSaveNotes(book, val);
+                                  setExpandedNotesId(null);
+                                }}
+                                onCancel={() => setExpandedNotesId(null)}
+                              />
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+          </main>
+
+          {selectedBook && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E242B]/50 backdrop-blur-sm p-4"
+              onClick={() => setSelectedBook(null)}
+            >
+              <div
+                className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E6E0D6] bg-[#FAF8F5] p-6 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-4 border-b border-[#E6E0D6] pb-4">
+                  <div className="flex gap-4">
+                    {selectedBook.thumbnail && (
+                      <img
+                        src={selectedBook.thumbnail}
+                        alt={selectedBook.title}
+                        className="h-28 w-20 shrink-0 rounded-xl border border-[#E6E0D6] object-cover shadow-sm"
+                      />
+                    )}
+                    <div>
+                      <span className="inline-block rounded-md bg-[#C85A32]/10 px-2.5 py-0.5 text-xs font-semibold text-[#C85A32] mb-2">
+                        {selectedBook.source || 'Catalog Record'} • {selectedBook.systemNumber}
+                      </span>
+                      <h2
+                        dir="auto"
+                        className="text-xl sm:text-2xl font-bold text-[#1E242B]"
+                      >
+                        {selectedBook.title}
+                      </h2>
+                      {selectedBook.subtitle && (
+                        <p dir="auto" className="mt-1 text-sm text-stone-600">
+                          {selectedBook.subtitle}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBook(null)}
+                    className="rounded-xl border border-[#E6E0D6] bg-white p-2 text-stone-500 hover:text-[#1E242B]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-3 text-sm">
+                  <div className="rounded-xl border border-[#E6E0D6] bg-white p-4 space-y-2.5">
+                    <MetadataRow
+                      label="Title / כותר"
+                      value={selectedBook.title}
+                      secondaryValue={selectedBook.titleEn}
+                    />
+                    <MetadataRow
+                      label="Author(s) / מחבר"
+                      value={(selectedBook.authors || []).join('; ')}
+                      secondaryValue={(selectedBook.authorsEn || []).join('; ')}
+                    />
+                    <MetadataRow
+                      label="Publisher / הוצאה"
+                      value={selectedBook.publisher || '—'}
+                      secondaryValue={selectedBook.publisherEn}
+                    />
+                    <MetadataRow
+                      label="Publication Year / שנת הוצאה"
+                      value={selectedBook.year || '—'}
+                    />
+                    <MetadataRow
+                      label="ISBN / מסת״ב"
+                      value={selectedBook.isbn || '—'}
+                      mono
+                    />
+                    <MetadataRow
+                      label="Language / שפה"
+                      value={(selectedBook.language || 'heb').toUpperCase()}
+                    />
+                    {selectedBook.pageCount && (
+                      <MetadataRow
+                        label="Pages / עמודים"
+                        value={String(selectedBook.pageCount)}
+                      />
+                    )}
+                  </div>
+
+                  {selectedBook.description && (
+                    <div className="rounded-xl border border-[#E6E0D6] bg-white p-4">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-1.5">
+                        Synopsis / תקציר
+                      </h4>
+                      <p
+                        dir="auto"
+                        className="text-xs sm:text-sm leading-relaxed text-stone-700 max-h-40 overflow-y-auto"
+                      >
+                        {selectedBook.description}
+                      </p>
+                    </div>
+                  )}
+
+                  {(selectedBook.bilingualSubjects || selectedBook.subjects) &&
+                    (selectedBook.bilingualSubjects?.length > 0 || selectedBook.subjects?.length > 0) && (
+                      <div className="rounded-xl border border-[#E6E0D6] bg-white p-4">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-2">
+                          Catalog Subjects / נושאים בקטלוג
+                        </h4>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(selectedBook.bilingualSubjects ||
+                            selectedBook.subjects.map((s) => ({ primary: s, secondary: '' }))).map(
+                            (sub, i) => (
+                              <span
+                                key={i}
+                                dir="auto"
+                                className="rounded-lg border border-[#E6E0D6] bg-[#FAF8F5] px-2.5 py-1 text-xs text-stone-700"
+                              >
+                                {sub.primary}
+                                {sub.secondary ? ` • ${sub.secondary}` : ''}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E6E0D6]">
+                  <a
+                    href={selectedBook.nliUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#E6E0D6] bg-white px-4 py-2.5 text-xs font-semibold text-[#1E242B] hover:border-[#C85A32] hover:text-[#C85A32] transition"
+                  >
+                    <span>Open Edition Details</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSaveBook(selectedBook)}
+                    className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold transition ${
+                      savedBooksMap.has(selectedBook.id)
+                        ? 'bg-emerald-600 text-white hover:bg-rose-600'
+                        : 'bg-[#C85A32] text-white hover:bg-[#b24d28]'
+                    }`}
+                  >
+                    {savedBooksMap.has(selectedBook.id) ? (
+                      <>
+                        <BookmarkCheck className="h-4 w-4" />
+                        <span>Saved in My Shelf</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark className="h-4 w-4" />
+                        <span>+ Add to Reading List</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function MetadataRow({ label, value, secondaryValue = '', mono = false }) {
+      return (
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1 border-b border-stone-100 last:border-b-0 pb-2 last:pb-0">
+          <span className="text-xs font-medium text-stone-500">{label}</span>
+          <div className="sm:text-right">
+            <span
+              dir="auto"
+              className={`block text-xs sm:text-sm font-semibold text-[#1E242B] ${
+                mono ? 'font-mono' : ''
+              }`}
+            >
+              {value}
+            </span>
+            {secondaryValue && (
+              <span dir="ltr" className="block text-xs text-stone-400">
+                {secondaryValue}
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function NotesEditor({ book, onSave, onCancel }) {
+      const [draft, setDraft] = useState(book.notes || '');
+      return (
+        <div className="mt-3 rounded-xl border border-[#E6E0D6] bg-[#FAF8F5] p-3">
+          <textarea
+            dir="auto"
+            rows={3}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="כתוב הערות אישיות על הספר... / Write personal notes..."
+            className="w-full rounded-lg border border-[#E6E0D6] bg-white p-2.5 text-xs text-[#1E242B] focus:border-[#C85A32] focus:outline-none"
+          />
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => onSave(draft)}
+              className="rounded-lg bg-[#C85A32] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#b24d28]"
+            >
+              Save Notes
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
